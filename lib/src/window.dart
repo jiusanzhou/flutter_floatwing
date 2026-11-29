@@ -8,6 +8,10 @@ import 'package:flutter_floatwing/flutter_floatwing.dart';
 typedef OnDataHanlder = Future<dynamic> Function(
     String? source, String? name, dynamic data);
 
+/// Receives data a window sent to the main engine with [Window.shareToApp].
+typedef OnFromWindowHandler = Future<dynamic> Function(
+    String? source, String? name, dynamic data);
+
 class Window {
   String id = "default";
   WindowConfig? config;
@@ -162,6 +166,49 @@ class Window {
     // make sure data is serialized
     return await _channel.invokeMethod("data.share", map);
   }
+
+  /// Send data from a window engine **out to the main engine**.
+  ///
+  /// [share] only goes one way: the app into a window. This is the other
+  /// direction — a button in a window that the app has to act on. Natively a
+  /// null target routes the payload to the plugin channel, which is bound to
+  /// the main engine, so the app receives it in [onFromWindow].
+  ///
+  /// Only meaningful when called from a window engine; the main engine has
+  /// nowhere to send it.
+  Future<dynamic> shareToApp(
+    dynamic data, {
+    String name = "default",
+  }) async {
+    var map = {};
+    map["target"] = null;
+    map["data"] = data;
+    map["name"] = name;
+    return await _channel.invokeMethod("data.share", map);
+  }
+
+  /// Main engine: receive data a window sent with [shareToApp].
+  ///
+  /// Same channel and same `data.share` envelope the windows use, so a window
+  /// engine and the main engine can each hold their own handler without
+  /// clashing (the channel is per-engine).
+  static OnFromWindowHandler? _fromWindowHandler;
+
+  static void onFromWindow(OnFromWindowHandler handler) {
+    _fromWindowHandler = handler;
+    _mainChannel.setMethodCallHandler((call) async {
+      if (call.method == "data.share") {
+        final map = call.arguments as Map<dynamic, dynamic>;
+        return _fromWindowHandler?.call(
+              map["source"], map["name"], map["data"]) ??
+            Future.value(null);
+      }
+      return Future.value(null);
+    });
+  }
+
+  static final MethodChannel _mainChannel =
+      MethodChannel('${FloatwingPlugin.channelID}/window');
 
   /// launch main activity
   Future<bool> launchMainActivity() async {
