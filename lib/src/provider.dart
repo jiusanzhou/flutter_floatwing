@@ -59,8 +59,11 @@ class _FloatwingContainerState extends State<FloatwingContainer> {
     // this make sure ui already
     if (_window == null) {
       log("[provider] have not sync window at init, need to do at here");
-      await FloatwingPlugin().ensureWindow().then((w) => _window = w);
+      _window = await FloatwingPlugin().ensureWindow();
     }
+    // Rebuild once the window is known: build() returns an empty container
+    // while _window is null, and nothing else triggers a rebuild afterwards.
+    if (mounted) setState(() {});
     // init window from engine and save, only call this int here
     // sync a window from engine
     _changed();

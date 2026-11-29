@@ -135,7 +135,16 @@ class FloatWindow(
 
         view.attachToFlutterEngine(engine)
 
-        wm.addView(view, layoutParams)
+        try {
+            wm.addView(view, layoutParams)
+        } catch (e: Exception) {
+            // Without the overlay permission (or with bad layout params) addView
+            // throws; report it rather than emitting "started" for a window
+            // that is not on screen.
+            Log.e(TAG, "[window] addView failed for $key", e)
+            _started = false
+            return false
+        }
 
         emit("started")
 
